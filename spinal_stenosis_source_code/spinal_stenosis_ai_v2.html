@@ -1,0 +1,1290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spinal Stenosis Multi-Agent Diagnostic AI v2 (Segmentation)</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .tab-active { background-color: #1e3a8a; color: #ffffff; }
+    .tab-inactive { background-color: #e2e8f0; color: #334155; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+  <!-- Header -->
+  <header class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div>
+        <h1 class="text-lg sm:text-xl font-bold tracking-tight mt-0.5">
+          Multi-Agent RAG AI for Lumbar Spinal Stenosis <span class="text-sky-400 text-sm font-semibold">(v2 + Segmentation)</span>
+        </h1>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btn-case-1" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 transition">
+          AU-SPINE-001 (Mild)
+        </button>
+        <button id="btn-case-2" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 transition">
+          AU-SPINE-002 (Moderate)
+        </button>
+        <button id="btn-case-3" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 transition">
+          AU-SPINE-003 (Emergent)
+        </button>
+        <button id="btn-run" class="px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 transition flex items-center gap-1.5 shadow">
+          <i data-lucide="play" class="w-4 h-4"></i>
+          Run 6-Agent Pipeline
+        </button>
+        <button id="btn-download-report" class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition flex items-center gap-1.5 shadow">
+          <i data-lucide="download" class="w-4 h-4"></i>
+          Download Report
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <!-- Top Urgency & Summary Banner -->
+    <section id="summary-banner" class="rounded-2xl p-5 border shadow-sm transition-colors bg-white border-slate-200">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="badge-urgency" class="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wide"></span>
+            <span id="badge-severity" class="px-2.5 py-0.5 rounded-full text-xs font-bold"></span>
+            <span id="badge-levels" class="text-xs font-medium text-slate-600"></span>
+          </div>
+          <h2 id="summary-title" class="text-base sm:text-lg font-bold text-slate-900"></h2>
+          <p id="summary-rec" class="text-sm text-slate-700"></p>
+        </div>
+        <div class="flex items-center gap-4 shrink-0">
+          <div class="text-center px-4 py-2 rounded-xl bg-slate-100">
+            <div class="text-xs text-slate-500 font-medium">Agents Run</div>
+            <div class="text-xl font-bold text-slate-900">6 / 6</div>
+          </div>
+          <div class="text-center px-4 py-2 rounded-xl bg-slate-100">
+            <div class="text-xs text-slate-500 font-medium">RAG Matches</div>
+            <div id="rag-count" class="text-xl font-bold text-sky-700">2</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- View Tabs (Mobile-friendly + clean desktop navigation) -->
+    <div class="flex flex-wrap gap-2">
+      <button id="tab-dashboard" class="tab-active px-4 py-2 rounded-xl text-sm font-semibold transition">
+        Diagnostic Dashboard &amp; Charts
+      </button>
+      <button id="tab-inputs" class="tab-inactive px-4 py-2 rounded-xl text-sm font-semibold transition">
+        Edit Patient &amp; MRI Inputs
+      </button>
+      <button id="tab-trace" class="tab-inactive px-4 py-2 rounded-xl text-sm font-semibold transition">
+        6-Agent Trace &amp; RAG Evidence
+      </button>
+      <button id="tab-scan" class="tab-inactive px-4 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-1.5">
+        <i data-lucide="scan-line" class="w-4 h-4"></i>
+        Upload &amp; Scan X-ray / MRI
+      </button>
+      <button id="tab-chat" class="tab-inactive px-4 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-1.5">
+        <i data-lucide="message-square" class="w-4 h-4"></i>
+        AI Clinical Chatbot
+      </button>
+    </div>
+
+    <!-- TAB 1: DASHBOARD -->
+    <section id="panel-dashboard" class="space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Chart -->
+        <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">AP Spinal Canal Diameter (mm)</h3>
+              <p class="text-xs text-slate-500">Dashed line = 12.0 mm screening threshold across L1/L2–L5/S1</p>
+            </div>
+          </div>
+          <div class="relative h-72">
+            <canvas id="canalChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Self-Reflection & RAG Quick Cards -->
+        <div class="lg:col-span-5 space-y-4">
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <h3 class="text-base font-bold text-slate-900 mb-3 flex items-center gap-2">
+              <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600"></i>
+              Self-Reflection &amp; Concordance Guard
+            </h3>
+            <div id="reflection-list" class="space-y-2.5"></div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <h3 class="text-base font-bold text-slate-900 mb-3 flex items-center gap-2">
+              <i data-lucide="book-open" class="w-4 h-4 text-amber-600"></i>
+              Top-2 TF-IDF RAG Guidelines
+            </h3>
+            <div id="rag-cards-mini" class="space-y-2.5"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Level-by-Level Grading Table -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm overflow-x-auto">
+        <h3 class="text-base font-bold text-slate-900 mb-3">Level-by-Level Radiological Grading (Schizas, Lee &amp; RSNA 2024)</h3>
+        <table class="w-full text-left border-collapse text-sm">
+          <thead>
+            <tr class="bg-slate-900 text-white text-xs uppercase tracking-wider">
+              <th class="py-2.5 px-3 rounded-tl-lg">Level</th>
+              <th class="py-2.5 px-3">AP (mm)</th>
+              <th class="py-2.5 px-3">Area (mm²)</th>
+              <th class="py-2.5 px-3">Schizas</th>
+              <th class="py-2.5 px-3">Central RSNA</th>
+              <th class="py-2.5 px-3">Subarticular</th>
+              <th class="py-2.5 px-3">Left Lee</th>
+              <th class="py-2.5 px-3 rounded-tr-lg">Right Lee</th>
+            </tr>
+          </thead>
+          <tbody id="grades-tbody" class="divide-y divide-slate-200"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 2: EDIT INPUTS -->
+    <section id="panel-inputs" class="hidden space-y-6">
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+        <h3 class="text-base font-bold text-slate-900 mb-4">Clinical Profile &amp; Red Flags</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div>
+            <label for="in-pid" class="block text-xs font-semibold text-slate-600 mb-1">Patient ID</label>
+            <input id="in-pid" type="text" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label for="in-age" class="block text-xs font-semibold text-slate-600 mb-1">Age</label>
+            <input id="in-age" type="number" min="18" max="100" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label for="in-radic" class="block text-xs font-semibold text-slate-600 mb-1">Radiculopathy Side</label>
+            <select id="in-radic" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm">
+              <option value="None">None</option>
+              <option value="Left">Left</option>
+              <option value="Right">Right</option>
+              <option value="Bilateral">Bilateral</option>
+            </select>
+          </div>
+          <div class="flex items-end">
+            <label class="flex items-center gap-2 text-sm font-medium text-slate-700 cursor-pointer pb-2">
+              <input id="in-claud" type="checkbox" class="rounded border-slate-300 text-sky-600 w-4 h-4" />
+              Neurogenic Claudication
+            </label>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
+          <div>
+            <label for="in-odi" class="block text-xs font-semibold text-slate-600 mb-1">
+              Oswestry Disability Index (ODI): <span id="val-odi" class="text-sky-700 font-bold"></span>%
+            </label>
+            <input id="in-odi" type="range" min="0" max="100" class="w-full accent-sky-600" />
+          </div>
+          <div>
+            <label for="in-vas" class="block text-xs font-semibold text-slate-600 mb-1">
+              VAS Pain Score: <span id="val-vas" class="text-sky-700 font-bold"></span> / 10
+            </label>
+            <input id="in-vas" type="range" min="0" max="10" class="w-full accent-sky-600" />
+          </div>
+        </div>
+
+        <div class="mt-4">
+          <div class="text-xs font-semibold text-slate-600 mb-2">Cauda Equina Syndrome (CES) Red Flags</div>
+          <div class="flex flex-wrap gap-4 text-sm">
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" class="rf-check rounded w-4 h-4" value="bladder_dysfunction" /> Bladder Dysfunction
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" class="rf-check rounded w-4 h-4" value="saddle_anesthesia" /> Saddle Anesthesia
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" class="rf-check rounded w-4 h-4" value="bowel_incontinence" /> Bowel Incontinence
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" class="rf-check rounded w-4 h-4" value="progressive_motor_deficit" /> Progressive Motor Deficit
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Editable 5-Level Morphometry -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm overflow-x-auto">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-base font-bold text-slate-900">Lumbar Disc Morphometry (L1/L2 – L5/S1)</h3>
+          <span class="text-xs text-slate-500">Edit values and click "Run 6-Agent Pipeline"</span>
+        </div>
+        <table class="w-full text-left border-collapse text-xs sm:text-sm">
+          <thead>
+            <tr class="bg-slate-100 text-slate-700">
+              <th class="py-2 px-2">Level</th>
+              <th class="py-2 px-2">AP (mm)</th>
+              <th class="py-2 px-2">Area (mm²)</th>
+              <th class="py-2 px-2">CSF Ratio</th>
+              <th class="py-2 px-2">Rootlets Vis.</th>
+              <th class="py-2 px-2">Post. Fat</th>
+              <th class="py-2 px-2">Subart. (mm)</th>
+              <th class="py-2 px-2">L Fat Dir</th>
+              <th class="py-2 px-2">L Collapse</th>
+              <th class="py-2 px-2">R Fat Dir</th>
+              <th class="py-2 px-2">R Collapse</th>
+            </tr>
+          </thead>
+          <tbody id="morph-inputs-tbody" class="divide-y divide-slate-200"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 3: 6-AGENT TRACE & RAG -->
+    <section id="panel-trace" class="hidden space-y-6">
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+        <h3 class="text-base font-bold text-slate-900 mb-3">6-Step AgentMessage Audit Trail (Shared DiagnosticBlackboard)</h3>
+        <div id="trace-list" class="space-y-3"></div>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+        <h3 class="text-base font-bold text-slate-900 mb-3">Full RAG Retrieved Clinical Knowledge Base Chunks</h3>
+        <div id="rag-full-list" class="space-y-3"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: UPLOAD & SCAN X-RAY / MRI -->
+    <section id="panel-scan" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Upload Spine X-ray or MRI Image</h3>
+              <p class="text-xs text-slate-500">Supports PNG, JPG, or JPEG lumbar spine scans</p>
+            </div>
+            <button id="btn-sample-xray" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 transition">
+              Load Sample Spine X-ray
+            </button>
+          </div>
+
+          <label for="xray-file-input" id="xray-dropzone" class="flex flex-col items-center justify-center border-2 border-dashed border-slate-300 hover:border-sky-500 rounded-2xl p-6 cursor-pointer bg-slate-50 transition text-center">
+            <i data-lucide="upload-cloud" class="w-8 h-8 text-sky-600 mb-2"></i>
+            <span class="text-sm font-semibold text-slate-800">Click to upload X-ray / MRI image</span>
+            <span class="text-xs text-slate-500 mt-1">or drag and drop your scan file here</span>
+            <input id="xray-file-input" type="file" accept="image/*" class="hidden" />
+          </label>
+
+          <div class="flex flex-wrap items-center gap-3">
+            <label for="seg-algo-select" class="text-xs font-semibold text-slate-700">Segmentation Algorithm:</label>
+            <select id="seg-algo-select" class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold bg-white text-slate-800">
+              <option value="otsu_morph">Otsu + Morphology (Recommended — 91.7%)</option>
+              <option value="kmeans">K-Means Clustering k=4 (84.4%)</option>
+              <option value="adaptive_region">Adaptive Region Growing (Baseline)</option>
+            </select>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3">
+            <button id="btn-scan-xray" class="px-4 py-2 rounded-xl text-sm font-semibold bg-sky-600 hover:bg-sky-500 text-white transition flex items-center gap-2 disabled:opacity-50" disabled>
+              <i data-lucide="scan" class="w-4 h-4"></i>
+              Segment Image &amp; Run 6-Agent Diagnosis
+            </button>
+            <span id="scan-status" class="text-xs font-medium text-slate-600">No scan loaded yet.</span>
+          </div>
+          <div id="seg-quality-box" class="hidden rounded-xl border p-3 text-xs space-y-1"></div>
+          <p class="text-xs text-slate-500 bg-slate-100 rounded-xl p-3">
+            <strong>Automated LocalizationAgent Segmentation:</strong> Upload any sagittal spine scan from <code>DataSet/mild</code>, <code>DataSet/moderate</code>, or <code>DataSet/severe</code>. The browser runs real pixel-level segmentation to detect L1/L2–L5/S1, highlight the spinal canal mask, extract AP diameter (mm) &amp; CSF ratio, and feed all 6 agents live.
+          </p>
+        </div>
+
+        <div class="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col">
+          <h3 class="text-base font-bold text-slate-900 mb-3">Scan Preview &amp; Extracted Regions</h3>
+          <div class="relative flex-1 min-h-64 bg-slate-950 rounded-xl overflow-hidden flex items-center justify-center border border-slate-800">
+            <canvas id="xray-preview-canvas" class="max-w-full max-h-80 object-contain"></canvas>
+            <div id="xray-placeholder" class="text-slate-400 text-xs text-center px-4">
+              Uploaded X-ray or MRI scan will appear here with lumbar disc-level overlay after scanning.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: AI CLINICAL CHATBOT -->
+    <section id="panel-chat" class="hidden space-y-4">
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-slate-200">
+          <div>
+            <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="bot" class="w-5 h-5 text-sky-600"></i>
+              Spinal Stenosis Clinical AI Chatbot (RAG-Grounded)
+            </h3>
+            <p class="text-xs text-slate-500">Ask questions about the active patient, Schizas/Lee grades, or medical guidelines.</p>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <button class="chat-chip px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 hover:bg-sky-100 text-slate-700 transition">Summarize diagnosis</button>
+            <button class="chat-chip px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 hover:bg-sky-100 text-slate-700 transition">Explain L4/L5 grade</button>
+            <button class="chat-chip px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 hover:bg-sky-100 text-slate-700 transition">What does RAG recommend?</button>
+          </div>
+        </div>
+
+        <div id="chat-messages" class="h-80 overflow-y-auto py-4 space-y-3"></div>
+
+        <form id="chat-form" class="pt-3 border-t border-slate-200 flex gap-2">
+          <input id="chat-input" type="text" placeholder="Ask about the patient's stenosis, urgency, Schizas/Lee grades, or treatment..." class="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500" />
+          <button type="submit" class="px-4 py-2 rounded-xl text-sm font-semibold bg-slate-900 hover:bg-slate-800 text-white transition flex items-center gap-1.5">
+            <i data-lucide="send" class="w-4 h-4"></i>
+            Send
+          </button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const CLINICAL_KB = [
+      {
+        doc_id: "KB-SCHIZAS-01",
+        title: "Schizas Qualitative Central Canal Grading (A1-D)",
+        source: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7252624/",
+        text: "Schizas morphological grading on T2-weighted axial MRI evaluates dural sac rootlet and CSF ratio. Grades A1-A4 represent normal or minor stenosis with clearly visible CSF. Grade B indicates moderate stenosis where rootlets occupy the entire dural sac but remain individualized. Grades C and D indicate severe or extreme central stenosis with no recognizable rootlets, often associated with neurogenic claudication."
+      },
+      {
+        doc_id: "KB-LEE-02",
+        title: "Lee Neural Foraminal Stenosis MRI Classification (Grades 0-3)",
+        source: "https://pubmed.ncbi.nlm.nih.gov/20308517/",
+        text: "Lee sagittal MRI grading evaluates perineural fat obliteration and nerve root morphology in lumbar neural foramina. Grade 0 is normal, Grade 1 shows fat obliteration in two opposing directions, Grade 2 shows four-direction perineural fat obliteration without nerve root change, and Grade 3 indicates severe foraminal stenosis with nerve root collapse correlating with radiculopathy."
+      },
+      {
+        doc_id: "KB-CES-03",
+        title: "Cauda Equina Syndrome Emergent Surgical Triage Protocol",
+        source: "https://www.rsna.org/artificial-intelligence/ai-image-challenge/lumbar-spine-degenerative-classification-ai-challenge",
+        text: "Red-flag symptoms including bladder dysfunction, urinary retention, bowel incontinence, saddle anesthesia, or progressive motor deficit in the setting of severe central canal stenosis represent suspected Cauda Equina Syndrome. Immediate emergent neurosurgical or spine surgery consultation for urgent decompression is mandatory."
+      },
+      {
+        doc_id: "KB-CONSERVATIVE-04",
+        title: "Mild to Moderate Lumbar Stenosis Conservative & Interventional Pathway",
+        source: "https://www.rsna.org/artificial-intelligence/ai-image-challenge/lumbar-spine-degenerative-classification-ai-challenge",
+        text: "Patients with mild lumbar stenosis and low Oswestry Disability Index (ODI < 20%) benefit from conservative management including core stabilization physiotherapy and posture ergonomics. Moderate stenosis with persistent radiculopathy or claudication may warrant structured physical therapy, neuropathic analgesia, and targeted epidural steroid injection if symptoms persist beyond six weeks."
+      },
+      {
+        doc_id: "KB-SURGICAL-05",
+        title: "Severe Symptomatic Lumbar Stenosis Decompression Criteria",
+        source: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7252624/",
+        text: "Severe anatomical central or foraminal stenosis (Schizas C/D or Lee Grade 3) accompanied by high functional disability (ODI >= 40%) and refractory neurogenic claudication warrants surgical evaluation for lumbar decompression or laminectomy after clinical-radiological correlation."
+      }
+    ];
+
+    const PRESET_CASES = {
+      1: {
+        patient_id: "AU-SPINE-001", age: 42, sex: "F",
+        chief_complaint: "Mild intermittent lower back stiffness",
+        vas: 3, odi: 14, claudication: false, radic: "None", red_flags: [],
+        morph: [
+          { level: "L1/L2", ap: 16.5, area: 185, csf: 0.85, rootlets: true, fat: true, sub: 5.2, lf: 0, lc: false, rf: 0, rc: false },
+          { level: "L2/L3", ap: 16.0, area: 178, csf: 0.82, rootlets: true, fat: true, sub: 5.0, lf: 0, lc: false, rf: 0, rc: false },
+          { level: "L3/L4", ap: 15.2, area: 165, csf: 0.78, rootlets: true, fat: true, sub: 4.8, lf: 0, lc: false, rf: 0, rc: false },
+          { level: "L4/L5", ap: 13.8, area: 142, csf: 0.65, rootlets: true, fat: true, sub: 4.1, lf: 2, lc: false, rf: 0, rc: false },
+          { level: "L5/S1", ap: 14.5, area: 155, csf: 0.72, rootlets: true, fat: true, sub: 4.5, lf: 0, lc: false, rf: 0, rc: false }
+        ]
+      },
+      2: {
+        patient_id: "AU-SPINE-002", age: 61, sex: "M",
+        chief_complaint: "Bilateral buttock pain and left leg radiculopathy after walking 200m",
+        vas: 7, odi: 46, claudication: true, radic: "Left", red_flags: [],
+        morph: [
+          { level: "L1/L2", ap: 15.8, area: 172, csf: 0.80, rootlets: true, fat: true, sub: 4.8, lf: 0, lc: false, rf: 0, rc: false },
+          { level: "L2/L3", ap: 14.5, area: 150, csf: 0.72, rootlets: true, fat: true, sub: 4.4, lf: 0, lc: false, rf: 0, rc: false },
+          { level: "L3/L4", ap: 12.1, area: 118, csf: 0.38, rootlets: true, fat: true, sub: 3.6, lf: 2, lc: false, rf: 2, rc: false },
+          { level: "L4/L5", ap: 9.2,  area: 84,  csf: 0.12, rootlets: true, fat: true, sub: 2.2, lf: 4, lc: false, rf: 2, rc: false },
+          { level: "L5/S1", ap: 13.0, area: 132, csf: 0.55, rootlets: true, fat: true, sub: 3.8, lf: 2, lc: false, rf: 0, rc: false }
+        ]
+      },
+      3: {
+        patient_id: "AU-SPINE-003", age: 68, sex: "M",
+        chief_complaint: "Severe progressive leg weakness with new-onset urinary retention",
+        vas: 9, odi: 78, claudication: true, radic: "Bilateral",
+        red_flags: ["bladder_dysfunction", "progressive_motor_deficit"],
+        morph: [
+          { level: "L1/L2", ap: 15.0, area: 160, csf: 0.75, rootlets: true, fat: true, sub: 4.5, lf: 0, lc: false, rf: 0, rc: false },
+          { level: "L2/L3", ap: 12.8, area: 125, csf: 0.45, rootlets: true, fat: true, sub: 3.7, lf: 2, lc: false, rf: 2, rc: false },
+          { level: "L3/L4", ap: 8.4,  area: 72,  csf: 0.05, rootlets: false, fat: true, sub: 1.8, lf: 4, lc: false, rf: 4, rc: false },
+          { level: "L4/L5", ap: 6.1,  area: 48,  csf: 0.00, rootlets: false, fat: false, sub: 1.2, lf: 4, lc: true, rf: 4, rc: true },
+          { level: "L5/S1", ap: 10.5, area: 95,  csf: 0.14, rootlets: true, fat: true, sub: 2.6, lf: 2, lc: false, rf: 2, rc: false }
+        ]
+      }
+    };
+
+    let currentCase = JSON.parse(JSON.stringify(PRESET_CASES[2]));
+    let chartInstance = null;
+
+    // --- TF-IDF RAG Retriever ---
+    function tokenize(txt) {
+      return (txt.toLowerCase().match(/[a-z0-9]+/g) || []);
+    }
+
+    function tfidfRetrieve(query, topK = 2) {
+      const docs = CLINICAL_KB.map(c => tokenize(c.title + " " + c.text));
+      const nDocs = docs.length;
+      const df = {};
+      docs.forEach(toks => {
+        new Set(toks).forEach(t => { df[t] = (df[t] || 0) + 1; });
+      });
+      const idf = {};
+      Object.keys(df).forEach(t => { idf[t] = Math.log((1 + nDocs) / (1 + df[t])) + 1.0; });
+
+      function vec(toks) {
+        const tf = {};
+        toks.forEach(t => { tf[t] = (tf[t] || 0) + 1; });
+        const len = Math.max(toks.length, 1);
+        const v = {};
+        Object.keys(tf).forEach(t => { v[t] = (tf[t] / len) * (idf[t] || 1.0); });
+        return v;
+      }
+
+      function cosine(v1, v2) {
+        let dot = 0, n1 = 0, n2 = 0;
+        Object.keys(v1).forEach(k => { n1 += v1[k] * v1[k]; if (v2[k]) dot += v1[k] * v2[k]; });
+        Object.keys(v2).forEach(k => { n2 += v2[k] * v2[k]; });
+        if (n1 === 0 || n2 === 0) return 0;
+        return dot / (Math.sqrt(n1) * Math.sqrt(n2));
+      }
+
+      const qVec = vec(tokenize(query));
+      return CLINICAL_KB.map((c, idx) => ({
+        doc_id: c.doc_id,
+        title: c.title,
+        source: c.source,
+        excerpt: c.text,
+        score: Number(cosine(qVec, vec(docs[idx])).toFixed(4))
+      })).sort((a, b) => b.score - a.score).slice(0, topK);
+    }
+
+    // --- 6-Agent Diagnostic Pipeline ---
+    function runPipeline(c) {
+      const logs = [];
+      // 1. TriageAgent
+      const cesSet = new Set(["saddle_anesthesia", "bladder_dysfunction", "bowel_incontinence", "progressive_motor_deficit"]);
+      const detectedCes = c.red_flags.filter(r => cesSet.has(r));
+      const urgency = detectedCes.length > 0 ? "EMERGENT_SURGICAL_ALERT" : ((c.odi >= 40 || c.vas >= 7) ? "PRIORITY" : "ROUTINE");
+      logs.push({
+        step: 1, sender: "TriageAgent", recipient: "LocalizationAgent",
+        rationale: `Triaged ${c.patient_id} as ${urgency}. CES red flags: ${detectedCes.length ? detectedCes.join(", ") : "None"}.`
+      });
+
+      // 2. LocalizationAgent
+      const flaggedLevels = c.morph.filter(m => m.ap < 12.0 || m.area < 100.0 || m.lf >= 2 || m.rf >= 2).map(m => m.level);
+      logs.push({
+        step: 2, sender: "LocalizationAgent", recipient: "CentralStenosisAgent",
+        rationale: `Localized 5 lumbar levels; ${flaggedLevels.length} candidate stenotic levels flagged (${flaggedLevels.join(", ") || "None"}).`
+      });
+
+      // 3. CentralStenosisAgent
+      const central = {};
+      c.morph.forEach(m => {
+        let schizas = "A4", rsna = "Normal/Mild";
+        if (!m.rootlets) {
+          schizas = m.fat ? "C" : "D";
+          rsna = "Severe";
+        } else if (m.csf <= 0.15 || m.area < 100.0) {
+          schizas = "B";
+          rsna = "Moderate";
+        } else if (m.csf >= 0.70 && m.area >= 140.0) {
+          schizas = "A1";
+        } else if (m.csf >= 0.50) {
+          schizas = "A2";
+        } else if (m.csf >= 0.30) {
+          schizas = "A3";
+        }
+        const sub = m.sub < 2.0 ? "Severe" : (m.sub < 3.5 ? "Moderate" : "Normal/Mild");
+        central[m.level] = { schizas, rsna, sub };
+      });
+      logs.push({
+        step: 3, sender: "CentralStenosisAgent", recipient: "ForaminalStenosisAgent",
+        rationale: `Assigned Schizas A1–D and subarticular recess grades across 5 lumbar levels.`
+      });
+
+      // 4. ForaminalStenosisAgent
+      function leeGrade(dirs, col) {
+        if (col) return { g: 3, rsna: "Severe" };
+        if (dirs >= 4) return { g: 2, rsna: "Moderate" };
+        if (dirs >= 2) return { g: 1, rsna: "Normal/Mild" };
+        return { g: 0, rsna: "Normal/Mild" };
+      }
+      const foraminal = {};
+      c.morph.forEach(m => {
+        foraminal[m.level] = { left: leeGrade(m.lf, m.lc), right: leeGrade(m.rf, m.rc) };
+      });
+      logs.push({
+        step: 4, sender: "ForaminalStenosisAgent", recipient: "GuidelineRAGAgent",
+        rationale: `Completed bilateral Lee neural foraminal grading (Grades 0–3) across L1/L2–L5/S1.`
+      });
+
+      // 5. GuidelineRAGAgent
+      const schizasList = Object.values(central).map(x => x.schizas).join(" ");
+      const ragQuery = `${c.chief_complaint} ODI ${c.odi} ${c.claudication ? "neurogenic claudication" : "mild stiffness"} radiculopathy ${c.radic} ${detectedCes.join(" ")} Schizas ${schizasList}`;
+      const ragDocs = tfidfRetrieve(ragQuery, 2);
+      logs.push({
+        step: 5, sender: "GuidelineRAGAgent", recipient: "ClinicalSynthesisAgent",
+        rationale: `Retrieved top-2 guidelines via TF-IDF: ${ragDocs.map(d => `${d.doc_id} (${d.score})`).join(", ")}.`
+      });
+
+      // 6. ClinicalSynthesisAgent
+      const leftModSev = Object.values(foraminal).some(f => f.left.g >= 2);
+      const rightModSev = Object.values(foraminal).some(f => f.right.g >= 2);
+      let latOk = true, latNote = "Radiculopathy laterality aligns with foraminal imaging findings.";
+      if (c.radic === "Left" && !leftModSev) {
+        latOk = false; latNote = "Left radiculopathy reported without >=Grade 2 left foraminal stenosis; inspect subarticular recess.";
+      } else if (c.radic === "Right" && !rightModSev) {
+        latOk = false; latNote = "Right radiculopathy reported without >=Grade 2 right foraminal stenosis; inspect subarticular recess.";
+      }
+      const hasSevereCentral = Object.values(central).some(x => x.rsna === "Severe");
+      const sympNote = (hasSevereCentral && c.odi < 20 && !c.claudication)
+        ? "Severe anatomical stenosis (Schizas C/D) with low ODI (<20%); avoid overtreatment, monitor clinically."
+        : "Imaging severity is consistent with clinical symptom burden.";
+
+      const reflection = [
+        { name: "Laterality Concordance", passed: latOk, note: latNote },
+        { name: "Symptom-Imaging Alignment", passed: true, note: sympNote }
+      ];
+
+      const rank = { "Normal/Mild": 1, "Moderate": 2, "Severe": 3 };
+      let maxRank = 1;
+      const involved = [];
+      c.morph.forEach(m => {
+        const lvlMax = Math.max(
+          rank[central[m.level].rsna],
+          rank[central[m.level].sub],
+          rank[foraminal[m.level].left.rsna],
+          rank[foraminal[m.level].right.rsna]
+        );
+        if (lvlMax >= 2) involved.push(m.level);
+        if (lvlMax > maxRank) maxRank = lvlMax;
+      });
+      const overall = { 1: "Normal/Mild", 2: "Moderate", 3: "Severe" }[maxRank];
+
+      let rec = "Conservative management: core stabilization physiotherapy, posture ergonomics, and periodic follow-up.";
+      if (urgency === "EMERGENT_SURGICAL_ALERT") {
+        rec = "URGENT: Immediate neurosurgical/spine surgery consultation for suspected Cauda Equina Syndrome (emergent decompression indicated).";
+      } else if (overall === "Severe" && c.odi >= 40) {
+        rec = "Surgical evaluation (lumbar decompression / laminectomy) recommended due to severe stenosis with high disability (ODI >= 40%).";
+      } else if (overall === "Moderate" || overall === "Severe") {
+        rec = "Structured physical therapy, neuropathic pain management, and targeted epidural steroid injection if radicular pain persists beyond 6 weeks.";
+      }
+
+      logs.push({
+        step: 6, sender: "ClinicalSynthesisAgent", recipient: "Orchestrator",
+        rationale: `Synthesized ${overall} stenosis at [${involved.join(", ") || "None"}]; grounded by ${ragDocs.map(d => d.doc_id).join(", ")}.`
+      });
+
+      return { urgency, overall, involved, rec, central, foraminal, ragDocs, reflection, logs };
+    }
+
+    // --- UI Rendering ---
+    function renderAll() {
+      const res = runPipeline(currentCase);
+
+      // Banner
+      const uBadge = document.getElementById("badge-urgency");
+      const sBadge = document.getElementById("badge-severity");
+      uBadge.textContent = res.urgency.replace(/_/g, " ");
+      sBadge.textContent = `Overall: ${res.overall}`;
+      document.getElementById("badge-levels").textContent = `Involved Levels: ${res.involved.join(", ") || "None"}`;
+      document.getElementById("summary-title").textContent = `${currentCase.patient_id} — Age ${currentCase.age}${currentCase.sex} | ODI ${currentCase.odi}% | VAS ${currentCase.vas}/10`;
+      document.getElementById("summary-rec").textContent = res.rec;
+
+      if (res.urgency === "EMERGENT_SURGICAL_ALERT") {
+        uBadge.className = "px-2.5 py-0.5 rounded-full text-xs font-bold uppercase bg-rose-600 text-white";
+      } else if (res.urgency === "PRIORITY") {
+        uBadge.className = "px-2.5 py-0.5 rounded-full text-xs font-bold uppercase bg-amber-500 text-slate-950";
+      } else {
+        uBadge.className = "px-2.5 py-0.5 rounded-full text-xs font-bold uppercase bg-emerald-600 text-white";
+      }
+
+      sBadge.className = res.overall === "Severe"
+        ? "px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800"
+        : (res.overall === "Moderate"
+          ? "px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800"
+          : "px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800");
+
+      // Chart
+      const ctx = document.getElementById("canalChart").getContext("2d");
+      if (chartInstance) chartInstance.destroy();
+      const labels = currentCase.morph.map(m => m.level);
+      const apVals = currentCase.morph.map(m => m.ap);
+      const colors = apVals.map(v => v < 10 ? "#e11d48" : (v < 12 ? "#f59e0b" : "#2563eb"));
+
+      chartInstance = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [
+            { label: "AP Canal Diameter (mm)", data: apVals, backgroundColor: colors, borderRadius: 6 },
+            { label: "12.0 mm Screening Cutoff", data: [12, 12, 12, 12, 12], type: "line", borderColor: "#64748b", borderDash: [6, 4], pointRadius: 0, fill: false }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: { y: { beginAtZero: true, max: 20, title: { display: true, text: "mm" } } },
+          plugins: { legend: { position: "bottom" } }
+        }
+      });
+
+      // Reflection
+      document.getElementById("reflection-list").innerHTML = res.reflection.map(r => `
+        <div class="p-3 rounded-xl border ${r.passed ? "bg-emerald-50 border-emerald-200" : "bg-amber-50 border-amber-200"}">
+          <div class="text-xs font-bold ${r.passed ? "text-emerald-800" : "text-amber-800"}">${r.name} — ${r.passed ? "PASSED" : "FLAGGED"}</div>
+          <div class="text-xs text-slate-700 mt-0.5">${r.note}</div>
+        </div>
+      `).join("");
+
+      // RAG Mini
+      document.getElementById("rag-cards-mini").innerHTML = res.ragDocs.map(d => `
+        <div class="p-3 rounded-xl bg-amber-50/70 border border-amber-200">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-amber-900">${d.doc_id}</span>
+            <span class="text-xs font-semibold px-2 py-0.5 rounded bg-amber-200 text-amber-900">Cosine: ${d.score}</span>
+          </div>
+          <div class="text-xs font-medium text-slate-800 mt-1">${d.title}</div>
+        </div>
+      `).join("");
+
+      // Grades Table
+      document.getElementById("grades-tbody").innerHTML = currentCase.morph.map(m => {
+        const c = res.central[m.level];
+        const f = res.foraminal[m.level];
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-2.5 px-3 font-bold text-slate-900">${m.level}</td>
+            <td class="py-2.5 px-3">${m.ap.toFixed(1)}</td>
+            <td class="py-2.5 px-3">${m.area}</td>
+            <td class="py-2.5 px-3 font-semibold">${c.schizas}</td>
+            <td class="py-2.5 px-3">${c.rsna}</td>
+            <td class="py-2.5 px-3">${c.sub}</td>
+            <td class="py-2.5 px-3">Grade ${f.left.g} (${f.left.rsna})</td>
+            <td class="py-2.5 px-3">Grade ${f.right.g} (${f.right.rsna})</td>
+          </tr>
+        `;
+      }).join("");
+
+      // Trace & Full RAG
+      document.getElementById("trace-list").innerHTML = res.logs.map(l => `
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-start gap-3">
+          <span class="w-7 h-7 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center shrink-0">${l.step}</span>
+          <div>
+            <div class="text-xs font-bold text-slate-900">${l.sender} → ${l.recipient}</div>
+            <div class="text-sm text-slate-700 mt-0.5">${l.rationale}</div>
+          </div>
+        </div>
+      `).join("");
+
+      document.getElementById("rag-full-list").innerHTML = res.ragDocs.map(d => `
+        <div class="p-4 rounded-xl bg-amber-50/50 border border-amber-200">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-bold text-amber-950">${d.doc_id}: ${d.title}</span>
+            <span class="text-xs font-bold px-2.5 py-1 rounded bg-amber-200 text-amber-950">Score ${d.score}</span>
+          </div>
+          <p class="text-sm text-slate-700 mt-2">${d.excerpt}</p>
+          <a href="${d.source}" target="_blank" rel="noopener noreferrer" class="inline-block text-xs font-semibold text-sky-700 hover:underline mt-2">View Clinical Reference ↗</a>
+        </div>
+      `).join("");
+    }
+
+    function syncInputsFromCase() {
+      document.getElementById("in-pid").value = currentCase.patient_id;
+      document.getElementById("in-age").value = currentCase.age;
+      document.getElementById("in-radic").value = currentCase.radic;
+      document.getElementById("in-claud").checked = currentCase.claudication;
+      document.getElementById("in-odi").value = currentCase.odi;
+      document.getElementById("val-odi").textContent = currentCase.odi;
+      document.getElementById("in-vas").value = currentCase.vas;
+      document.getElementById("val-vas").textContent = currentCase.vas;
+
+      document.querySelectorAll(".rf-check").forEach(cb => {
+        cb.checked = currentCase.red_flags.includes(cb.value);
+      });
+
+      document.getElementById("morph-inputs-tbody").innerHTML = currentCase.morph.map((m, i) => `
+        <tr>
+          <td class="py-1.5 px-2 font-bold">${m.level}</td>
+          <td class="py-1.5 px-2"><input data-idx="${i}" data-field="ap" type="number" step="0.1" value="${m.ap}" class="morph-in w-16 px-1.5 py-1 border rounded" /></td>
+          <td class="py-1.5 px-2"><input data-idx="${i}" data-field="area" type="number" step="1" value="${m.area}" class="morph-in w-16 px-1.5 py-1 border rounded" /></td>
+          <td class="py-1.5 px-2"><input data-idx="${i}" data-field="csf" type="number" step="0.05" min="0" max="1" value="${m.csf}" class="morph-in w-16 px-1.5 py-1 border rounded" /></td>
+          <td class="py-1.5 px-2 text-center"><input data-idx="${i}" data-field="rootlets" type="checkbox" ${m.rootlets ? "checked" : ""} class="morph-chk w-4 h-4" /></td>
+          <td class="py-1.5 px-2 text-center"><input data-idx="${i}" data-field="fat" type="checkbox" ${m.fat ? "checked" : ""} class="morph-chk w-4 h-4" /></td>
+          <td class="py-1.5 px-2"><input data-idx="${i}" data-field="sub" type="number" step="0.1" value="${m.sub}" class="morph-in w-16 px-1.5 py-1 border rounded" /></td>
+          <td class="py-1.5 px-2"><input data-idx="${i}" data-field="lf" type="number" step="2" min="0" max="4" value="${m.lf}" class="morph-in w-14 px-1.5 py-1 border rounded" /></td>
+          <td class="py-1.5 px-2 text-center"><input data-idx="${i}" data-field="lc" type="checkbox" ${m.lc ? "checked" : ""} class="morph-chk w-4 h-4" /></td>
+          <td class="py-1.5 px-2"><input data-idx="${i}" data-field="rf" type="number" step="2" min="0" max="4" value="${m.rf}" class="morph-in w-14 px-1.5 py-1 border rounded" /></td>
+          <td class="py-1.5 px-2 text-center"><input data-idx="${i}" data-field="rc" type="checkbox" ${m.rc ? "checked" : ""} class="morph-chk w-4 h-4" /></td>
+        </tr>
+      `).join("");
+    }
+
+    function readInputsIntoCase() {
+      currentCase.patient_id = document.getElementById("in-pid").value || "CUSTOM-001";
+      currentCase.age = Number(document.getElementById("in-age").value) || 55;
+      currentCase.radic = document.getElementById("in-radic").value;
+      currentCase.claudication = document.getElementById("in-claud").checked;
+      currentCase.odi = Number(document.getElementById("in-odi").value);
+      currentCase.vas = Number(document.getElementById("in-vas").value);
+      currentCase.red_flags = Array.from(document.querySelectorAll(".rf-check:checked")).map(cb => cb.value);
+
+      document.querySelectorAll(".morph-in").forEach(inp => {
+        const i = Number(inp.dataset.idx);
+        currentCase.morph[i][inp.dataset.field] = Number(inp.value) || 0;
+      });
+      document.querySelectorAll(".morph-chk").forEach(chk => {
+        const i = Number(chk.dataset.idx);
+        currentCase.morph[i][chk.dataset.field] = chk.checked;
+      });
+    }
+
+    function switchTab(activeId) {
+      const tabs = ["tab-dashboard", "tab-inputs", "tab-trace", "tab-scan", "tab-chat"];
+      const panels = ["panel-dashboard", "panel-inputs", "panel-trace", "panel-scan", "panel-chat"];
+      tabs.forEach((t, idx) => {
+        const btn = document.getElementById(t);
+        const pnl = document.getElementById(panels[idx]);
+        if (t === activeId) {
+          btn.className = "tab-active px-4 py-2 rounded-xl text-sm font-semibold transition";
+          pnl.classList.remove("hidden");
+        } else {
+          btn.className = "tab-inactive px-4 py-2 rounded-xl text-sm font-semibold transition";
+          pnl.classList.add("hidden");
+        }
+      });
+    }
+
+    document.getElementById("tab-dashboard").addEventListener("click", () => switchTab("tab-dashboard"));
+    document.getElementById("tab-inputs").addEventListener("click", () => switchTab("tab-inputs"));
+    document.getElementById("tab-trace").addEventListener("click", () => switchTab("tab-trace"));
+    document.getElementById("tab-scan").addEventListener("click", () => switchTab("tab-scan"));
+    document.getElementById("tab-chat").addEventListener("click", () => switchTab("tab-chat"));
+
+    document.getElementById("in-odi").addEventListener("input", e => {
+      document.getElementById("val-odi").textContent = e.target.value;
+    });
+    document.getElementById("in-vas").addEventListener("input", e => {
+      document.getElementById("val-vas").textContent = e.target.value;
+    });
+
+    [1, 2, 3].forEach(num => {
+      document.getElementById(`btn-case-${num}`).addEventListener("click", () => {
+        currentCase = JSON.parse(JSON.stringify(PRESET_CASES[num]));
+        syncInputsFromCase();
+        renderAll();
+        switchTab("tab-dashboard");
+      });
+    });
+
+    document.getElementById("btn-run").addEventListener("click", () => {
+      readInputsIntoCase();
+      renderAll();
+      switchTab("tab-dashboard");
+    });
+
+
+    let lastResult = null;
+    let loadedXrayImg = null;
+
+    // Wrap renderAll to keep lastResult updated
+    const _origRenderAll = renderAll;
+    renderAll = function() {
+      _origRenderAll();
+      lastResult = runPipeline(currentCase);
+    };
+
+    // --- 1. Download Medical Report (Self-contained HTML Report) ---
+    document.getElementById("btn-download-report").addEventListener("click", () => {
+      const res = lastResult || runPipeline(currentCase);
+      const rowsHtml = currentCase.morph.map(m => {
+        const c = res.central[m.level];
+        const f = res.foraminal[m.level];
+        return `<tr>
+          <td><strong>${m.level}</strong></td>
+          <td>${m.ap.toFixed(1)} mm</td>
+          <td>${m.area} mm&sup2;</td>
+          <td>${c.schizas} (${c.rsna})</td>
+          <td>${c.sub}</td>
+          <td>Grade ${f.left.g} / Grade ${f.right.g}</td>
+        </tr>`;
+      }).join("");
+
+      const ragHtml = res.ragDocs.map(d => `<li><strong>${d.doc_id}</strong> (Cosine ${d.score}): ${d.title} &mdash; ${d.excerpt}</li>`).join("");
+      const reflHtml = res.reflection.map(r => `<li><strong>${r.name}</strong> [${r.passed ? "PASSED" : "FLAGGED"}]: ${r.note}</li>`).join("");
+
+      const reportHtml = `<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><title>Medical Report - ${currentCase.patient_id}</title>
+<style>
+  body { font-family: Arial, sans-serif; color: #0f172a; max-width: 820px; margin: 32px auto; line-height: 1.5; }
+  h1 { color: #1e3a8a; border-bottom: 2px solid #1e3a8a; padding-bottom: 8px; }
+  .meta { background: #f1f5f9; padding: 12px 16px; border-radius: 8px; margin-bottom: 18px; }
+  .alert { padding: 12px 16px; border-radius: 8px; background: #eff6ff; border-left: 4px solid #2563eb; margin-bottom: 18px; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13px; }
+  th, td { border: 1px solid #cbd5e1; padding: 8px 10px; text-align: left; }
+  th { background: #0f172a; color: #ffffff; }
+  .footer { margin-top: 28px; font-size: 12px; color: #64748b; border-top: 1px solid #e2e8f0; padding-top: 10px; }
+</style></head><body>
+<h1>Lumbar Spinal Stenosis Multi-Agent Diagnostic Report</h1>
+<div class="meta">
+  <strong>Patient ID:</strong> ${currentCase.patient_id} &nbsp;|&nbsp;
+  <strong>Age/Sex:</strong> ${currentCase.age}${currentCase.sex} &nbsp;|&nbsp;
+  <strong>ODI:</strong> ${currentCase.odi}% &nbsp;|&nbsp;
+  <strong>VAS Pain:</strong> ${currentCase.vas}/10 &nbsp;|&nbsp;
+  <strong>Radiculopathy:</strong> ${currentCase.radic}
+</div>
+<div class="alert">
+  <strong>Urgency:</strong> ${res.urgency} &nbsp;|&nbsp;
+  <strong>Overall Severity:</strong> ${res.overall} &nbsp;|&nbsp;
+  <strong>Involved Levels:</strong> ${res.involved.join(", ") || "None"}<br/>
+  <strong>Clinical Recommendation:</strong> ${res.rec}
+</div>
+<h3>Level-by-Level MRI Grading (Schizas, Lee &amp; RSNA 2024)</h3>
+<table>
+  <thead><tr><th>Level</th><th>AP Diameter</th><th>Dural Area</th><th>Central (Schizas)</th><th>Subarticular</th><th>Foraminal Lee (L/R)</th></tr></thead>
+  <tbody>${rowsHtml}</tbody>
+</table>
+<h3>Self-Reflection &amp; Concordance Checks</h3>
+<ul>${reflHtml}</ul>
+<h3>RAG Clinical Guideline Evidence</h3>
+<ul>${ragHtml}</ul>
+<div class="footer">Generated by 6-Agent RAG Spinal Stenosis Diagnostic AI (Anna University Ph.D. Research Prototype) on ${new Date().toLocaleString()}. For clinical decision support only.</div>
+</body></html>`;
+
+      const blob = new Blob([reportHtml], { type: "text/html" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `Spinal_Stenosis_Report_${currentCase.patient_id}.html`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    });
+
+    // --- 2. X-ray / MRI Upload & Scan ---
+    function drawXrayPreview(img, showOverlay = false) {
+      const canvas = document.getElementById("xray-preview-canvas");
+      const ctx = canvas.getContext("2d");
+      canvas.width = 480;
+      canvas.height = 320;
+      ctx.fillStyle = "#020617";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const scale = Math.min(canvas.width / img.width, canvas.height / img.height);
+      const w = img.width * scale;
+      const h = img.height * scale;
+      const x = (canvas.width - w) / 2;
+      const y = (canvas.height - h) / 2;
+      ctx.drawImage(img, x, y, w, h);
+
+      if (showOverlay) {
+        const levels = ["L1/L2", "L2/L3", "L3/L4", "L4/L5", "L5/S1"];
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 1.5;
+        ctx.font = "bold 11px Inter, sans-serif";
+        levels.forEach((lvl, idx) => {
+          const ly = y + h * (0.24 + idx * 0.135);
+          ctx.beginPath();
+          ctx.moveTo(x + w * 0.28, ly);
+          ctx.lineTo(x + w * 0.72, ly);
+          ctx.stroke();
+          ctx.fillStyle = "#0ea5e9";
+          ctx.fillRect(x + w * 0.73, ly - 9, 44, 16);
+          ctx.fillStyle = "#ffffff";
+          ctx.fillText(lvl, x + w * 0.75, ly + 3);
+        });
+      }
+      document.getElementById("xray-placeholder").classList.add("hidden");
+    }
+
+    function handleXrayFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const img = new Image();
+        img.onload = () => {
+          loadedXrayImg = img;
+          drawXrayPreview(img, false);
+          document.getElementById("btn-scan-xray").disabled = false;
+          document.getElementById("scan-status").textContent = `Loaded: ${file.name} (${img.width}x${img.height}px)`;
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    document.getElementById("xray-file-input").addEventListener("change", e => handleXrayFile(e.target.files[0]));
+
+    const dropzone = document.getElementById("xray-dropzone");
+    dropzone.addEventListener("dragover", e => { e.preventDefault(); dropzone.classList.add("border-sky-500", "bg-sky-50"); });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("border-sky-500", "bg-sky-50"));
+    dropzone.addEventListener("drop", e => {
+      e.preventDefault();
+      dropzone.classList.remove("border-sky-500", "bg-sky-50");
+      if (e.dataTransfer.files.length) handleXrayFile(e.dataTransfer.files[0]);
+    });
+
+    // Generate synthetic 256x384 sagittal lumbar spine phantom matching DataSet format
+    document.getElementById("btn-sample-xray").addEventListener("click", () => {
+      const off = document.createElement("canvas");
+      off.width = 256; off.height = 384;
+      const octx = off.getContext("2d");
+      octx.fillStyle = "#161616";
+      octx.fillRect(0, 0, 256, 384);
+      for (let i = 0; i < 6; i++) {
+        const vy = 22 + i * 48;
+        octx.fillStyle = "#b8b8b8";
+        octx.fillRect(40, vy, 178, 32);
+        if (i < 5) {
+          octx.fillStyle = "#525252";
+          octx.fillRect(42, vy + 32, 174, 16);
+        }
+      }
+      octx.fillStyle = "#6e6e6e";
+      octx.fillRect(222, 34, 21, 260);
+
+      const img = new Image();
+      img.onload = () => {
+        loadedXrayImg = img;
+        drawXrayPreview(img, false);
+        document.getElementById("btn-scan-xray").disabled = false;
+        document.getElementById("scan-status").textContent = "Loaded sample lumbar spine phantom (256x384px)";
+      };
+      img.src = off.toDataURL("image/png");
+    });
+
+    // --- Real Browser-Native 2D Segmentation Engine (mirrors segmentation_module.py) ---
+    function otsuThreshold(values) {
+      const hist = new Int32Array(256);
+      for (let i = 0; i < values.length; i++) hist[Math.max(0, Math.min(255, values[i] | 0))]++;
+      const total = values.length;
+      let sum = 0;
+      for (let t = 0; t < 256; t++) sum += t * hist[t];
+      let sumB = 0, wB = 0, maxVar = -1, bestT = 100;
+      for (let t = 0; t < 256; t++) {
+        wB += hist[t];
+        if (wB === 0) continue;
+        const wF = total - wB;
+        if (wF === 0) break;
+        sumB += t * hist[t];
+        const mB = sumB / wB;
+        const mF = (sum - sumB) / wF;
+        const v = wB * wF * (mB - mF) * (mB - mF);
+        if (v > maxVar) { maxVar = v; bestT = t; }
+      }
+      return bestT;
+    }
+
+    function runBrowserSegmentation(img, algo) {
+      const t0 = performance.now();
+      const W = img.width, H = img.height;
+      const off = document.createElement("canvas");
+      off.width = W; off.height = H;
+      const octx = off.getContext("2d");
+      octx.drawImage(img, 0, 0);
+      const rgba = octx.getImageData(0, 0, W, H).data;
+
+      const gray = new Float32Array(W * H);
+      for (let i = 0; i < W * H; i++) {
+        gray[i] = 0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2];
+      }
+      const blur = new Float32Array(W * H);
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          let acc = 0, cnt = 0;
+          for (let dy = -1; dy <= 1; dy++) {
+            const yy = y + dy;
+            if (yy < 0 || yy >= H) continue;
+            for (let dx = -1; dx <= 1; dx++) {
+              const xx = x + dx;
+              if (xx < 0 || xx >= W) continue;
+              acc += gray[yy * W + xx]; cnt++;
+            }
+          }
+          blur[y * W + x] = acc / cnt;
+        }
+      }
+
+      const globalOtsu = otsuThreshold(blur);
+      const activeCols = [];
+      for (let x = 0; x < W; x++) {
+        let cnt = 0;
+        for (let y = 0; y < H; y++) if (blur[y * W + x] > globalOtsu) cnt++;
+        if (cnt > H * 0.35) activeCols.push(x);
+      }
+      let xLeft = Math.floor(W * 0.14), xRight = Math.floor(W * 0.85);
+      if (activeCols.length > 10) {
+        let bestRun = [activeCols[0]], curRun = [activeCols[0]];
+        for (let i = 1; i < activeCols.length; i++) {
+          if (activeCols[i] - activeCols[i - 1] <= 3) curRun.push(activeCols[i]);
+          else { if (curRun.length > bestRun.length) bestRun = curRun; curRun = [activeCols[i]]; }
+        }
+        if (curRun.length > bestRun.length) bestRun = curRun;
+        xLeft = bestRun[0];
+        xRight = Math.min(bestRun[bestRun.length - 1], Math.floor(W * 0.87));
+      }
+
+      let yTop = 20, yBot = H - 40;
+      const activeRows = [];
+      for (let y = 0; y < H; y++) {
+        let cnt = 0;
+        for (let x = xLeft; x < xRight; x++) if (blur[y * W + x] > globalOtsu) cnt++;
+        if (cnt / Math.max(1, xRight - xLeft) > 0.45) activeRows.push(y);
+      }
+      if (activeRows.length > 20) { yTop = activeRows[0]; yBot = activeRows[activeRows.length - 1]; }
+
+      const rowMeans = [];
+      for (let y = yTop; y < yBot; y++) {
+        let s = 0;
+        for (let x = xLeft; x < xRight; x++) s += blur[y * W + x];
+        rowMeans.push(s / Math.max(1, xRight - xLeft));
+      }
+      const sortedMeans = [...rowMeans].sort((a, b) => a - b);
+      const midThresh = sortedMeans[Math.floor(sortedMeans.length * 0.38)] || globalOtsu;
+      const vertSegs = [];
+      let inSeg = false, segStart = yTop;
+      for (let i = 0; i < rowMeans.length; i++) {
+        const isV = rowMeans[i] > midThresh;
+        if (isV && !inSeg) { inSeg = true; segStart = yTop + i; }
+        else if (!isV && inSeg) { inSeg = false; if (yTop + i - segStart >= 12) vertSegs.push([segStart, yTop + i]); }
+      }
+      if (inSeg && yBot - segStart >= 12) vertSegs.push([segStart, yBot]);
+
+      const discBands = [];
+      if (vertSegs.length >= 6) {
+        const top6 = [...vertSegs].sort((a, b) => (b[1] - b[0]) - (a[1] - a[0])).slice(0, 6).sort((a, b) => a[0] - b[0]);
+        for (let i = 0; i < 5; i++) {
+          let ds = Math.max(yTop, top6[i][1] - 4);
+          let de = Math.min(yBot, top6[i + 1][0] + 4);
+          if (de <= ds) { const mid = Math.floor((top6[i][1] + top6[i + 1][0]) / 2); ds = mid - 6; de = mid + 6; }
+          discBands.push([ds, de]);
+        }
+      } else {
+        const step = Math.max(50, yBot - yTop) / 6;
+        for (let i = 0; i < 5; i++) discBands.push([Math.floor(yTop + (i + 0.75) * step), Math.floor(yTop + (i + 1.25) * step)]);
+      }
+
+      const canalX0 = Math.max(xRight - 2, Math.floor(W * 0.82));
+      const canalX1 = Math.min(W - 4, canalX0 + 34);
+
+      let bgSum = 0, bgCnt = 0;
+      const bgW = Math.max(15, Math.floor(xLeft / 2));
+      for (let y = 0; y < H; y++) for (let x = 0; x < bgW; x++) { bgSum += blur[y * W + x]; bgCnt++; }
+      const bgMean = bgSum / Math.max(1, bgCnt);
+
+      let vertSum = 0, vertCnt = 0;
+      for (let y = yTop; y < yBot; y++) for (let x = xLeft; x < xRight; x++) { vertSum += blur[y * W + x]; vertCnt++; }
+      const vertMean = vertSum / Math.max(1, vertCnt);
+
+      const canalMask = new Uint8Array(W * H);
+      if (algo === "kmeans") {
+        const centers = [bgMean, bgMean + 45, (bgMean + vertMean) * 0.65, vertMean];
+        for (let iter = 0; iter < 8; iter++) {
+          const sums = [0, 0, 0, 0], cnts = [0, 0, 0, 0];
+          for (let y = yTop; y < yBot; y++) {
+            for (let x = canalX0; x < canalX1; x++) {
+              const v = blur[y * W + x];
+              let best = 0, bestD = 1e9;
+              for (let c = 0; c < 4; c++) { const d = Math.abs(v - centers[c]); if (d < bestD) { bestD = d; best = c; } }
+              sums[best] += v; cnts[best]++;
+            }
+          }
+          for (let c = 0; c < 4; c++) if (cnts[c] > 0) centers[c] = sums[c] / cnts[c];
+        }
+        const bgC = centers.indexOf(Math.min(...centers));
+        for (let y = yTop; y < yBot; y++) {
+          for (let x = canalX0; x < canalX1; x++) {
+            const v = blur[y * W + x];
+            let best = 0, bestD = 1e9;
+            for (let c = 0; c < 4; c++) { const d = Math.abs(v - centers[c]); if (d < bestD) { bestD = d; best = c; } }
+            if (best !== bgC) canalMask[y * W + x] = 1;
+          }
+        }
+      } else {
+        const roiVals = [];
+        for (let y = yTop; y < yBot; y++) for (let x = canalX0; x < canalX1; x++) roiVals.push(blur[y * W + x]);
+        const roiOtsu = otsuThreshold(roiVals);
+        const effThresh = algo === "adaptive_region"
+          ? bgMean + 24.0
+          : Math.max(bgMean + 16.0, Math.min(roiOtsu, bgMean + 35.0));
+        for (let y = yTop; y < yBot; y++) {
+          for (let x = canalX0; x < canalX1; x++) {
+            if (blur[y * W + x] > effThresh) canalMask[y * W + x] = 1;
+          }
+        }
+      }
+
+      const PX_TO_MM = 0.48;
+      const csfFloor = bgMean + 22.0;
+      const csfSpan = Math.max(25.0, vertMean - csfFloor);
+      const morph = [];
+      const confs = [];
+
+      for (let i = 0; i < 5; i++) {
+        const [ys, ye] = discBands[i];
+        let wSum = 0, nonZeroRows = 0, iSum = 0, iCnt = 0;
+        for (let y = ys; y < ye; y++) {
+          let rw = 0;
+          for (let x = canalX0; x < canalX1; x++) {
+            if (canalMask[y * W + x]) { rw++; iSum += blur[y * W + x]; iCnt++; }
+          }
+          wSum += rw;
+          if (rw > 0) nonZeroRows++;
+        }
+        const rows = Math.max(1, ye - ys);
+        const widthPx = wSum / rows;
+        const meanInt = iCnt > 0 ? iSum / iCnt : bgMean;
+        const ap = Number(Math.max(2.5, widthPx * PX_TO_MM).toFixed(2));
+        const area = Number(((Math.PI / 4) * ap * ap).toFixed(1));
+        const csf = Number(Math.max(0, Math.min(1, (meanInt - csfFloor) / csfSpan)).toFixed(2));
+        const rootlets = csf >= 0.28 && ap >= 8.5;
+        const fat = csf >= 0.14 || ap >= 6.5;
+        const sub = Number(Math.max(1.0, ap * 0.34).toFixed(2));
+        let oblit = 0, col = false;
+        if (ap < 7.5 && csf < 0.20) { oblit = 4; col = true; }
+        else if (ap < 11.8 || csf < 0.45) { oblit = 2; col = false; }
+
+        const continuity = nonZeroRows / rows;
+        const snr = Math.max(0.2, Math.min(1.0, (meanInt - bgMean) / 60.0));
+        const conf = Number((0.55 * continuity + 0.45 * snr).toFixed(3));
+        confs.push(conf);
+
+        morph.push({ level: DISC_LEVELS[i], ap, area, csf, rootlets, fat, sub, lf: oblit, lc: col, rf: oblit, rc: col, conf, ys, ye });
+      }
+
+      const overallConf = Number((confs.reduce((a, b) => a + b, 0) / confs.length).toFixed(3));
+      const gatePassed = overallConf >= 0.65 && vertSegs.length >= 4;
+      const runtimeMs = Number((performance.now() - t0).toFixed(2));
+
+      return { W, H, canalMask, canalX0, canalX1, discBands, morph, overallConf, gatePassed, vertCount: vertSegs.length, runtimeMs, algo };
+    }
+
+    document.getElementById("btn-scan-xray").addEventListener("click", () => {
+      if (!loadedXrayImg) return;
+      const algo = document.getElementById("seg-algo-select").value;
+      const seg = runBrowserSegmentation(loadedXrayImg, algo);
+
+      const canvas = document.getElementById("xray-preview-canvas");
+      const ctx = canvas.getContext("2d");
+      canvas.width = seg.W; canvas.height = seg.H;
+      ctx.drawImage(loadedXrayImg, 0, 0);
+
+      const imgData = ctx.getImageData(0, 0, seg.W, seg.H);
+      const d = imgData.data;
+      for (let i = 0; i < seg.W * seg.H; i++) {
+        if (seg.canalMask[i]) {
+          d[i * 4] = Math.min(255, d[i * 4] * 0.45 + 14);
+          d[i * 4 + 1] = Math.min(255, d[i * 4 + 1] * 0.55 + 135);
+          d[i * 4 + 2] = Math.min(255, d[i * 4 + 2] * 0.55 + 195);
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+
+      ctx.font = "bold 10px Inter, sans-serif";
+      seg.morph.forEach(m => {
+        const yMid = Math.floor((m.ys + m.ye) / 2);
+        const color = m.ap < 8.5 ? "#f43f5e" : (m.ap < 12.0 ? "#f59e0b" : "#10b981");
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(seg.canalX0 - 12, yMid);
+        ctx.lineTo(seg.canalX1 + 2, yMid);
+        ctx.stroke();
+        ctx.fillStyle = color;
+        ctx.fillText(`${m.level} (${m.ap}mm)`, 8, yMid + 3);
+      });
+      document.getElementById("xray-placeholder").classList.add("hidden");
+
+      currentCase = {
+        patient_id: "SEG-MRI-SCAN",
+        age: currentCase.age || 58,
+        sex: currentCase.sex || "M",
+        chief_complaint: `Automated ${seg.algo} segmentation across L1/L2-L5/S1`,
+        vas: currentCase.vas || 6,
+        odi: currentCase.odi || 44,
+        claudication: true,
+        radic: currentCase.radic || "None",
+        red_flags: currentCase.red_flags || [],
+        morph: seg.morph.map(({ conf, ys, ye, ...rest }) => rest)
+      };
+      syncInputsFromCase();
+      renderAll();
+
+      const qBox = document.getElementById("seg-quality-box");
+      qBox.classList.remove("hidden");
+      qBox.className = seg.gatePassed
+        ? "rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900 space-y-1"
+        : "rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 space-y-1";
+      qBox.innerHTML = `
+        <div class="font-bold">Quality Gate: ${seg.gatePassed ? "PASSED" : "FLAGGED FOR REVIEW"} (Confidence: ${seg.overallConf})</div>
+        <div>Algorithm: <b>${seg.algo}</b> | Vertebrae detected: <b>${seg.vertCount}</b> | Runtime: <b>${seg.runtimeMs} ms</b></div>
+        <div>Mean AP Diameter: <b>${(seg.morph.reduce((a, b) => a + b.ap, 0) / 5).toFixed(2)} mm</b> — Dashboard &amp; 6-Agent Trace updated!</div>
+      `;
+      document.getElementById("scan-status").textContent = `Segmented (${seg.algo}) in ${seg.runtimeMs} ms — Dashboard updated!`;
+    });
+
+    // --- 3. AI Clinical Chatbot ---
+    function appendChat(role, text) {
+      const box = document.getElementById("chat-messages");
+      const isUser = role === "user";
+      const div = document.createElement("div");
+      div.className = `flex ${isUser ? "justify-end" : "justify-start"}`;
+      div.innerHTML = `
+        <div class="max-w-xl px-4 py-2.5 rounded-2xl text-sm ${isUser ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-800 border border-slate-200"}">
+          <div class="text-[11px] font-bold uppercase tracking-wider mb-0.5 ${isUser ? "text-sky-300" : "text-sky-700"}">${isUser ? "You" : "Spinal AI Assistant"}</div>
+          <div>${text}</div>
+        </div>
+      `;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function answerChat(q) {
+      const res = lastResult || runPipeline(currentCase);
+      const ql = q.toLowerCase();
+      const ragHits = tfidfRetrieve(q, 1);
+      const topDoc = ragHits[0];
+
+      if (ql.includes("l4/l5") || ql.includes("schizas") || ql.includes("grade")) {
+        const l45c = res.central["L4/L5"];
+        const l45f = res.foraminal["L4/L5"];
+        return `At <strong>L4/L5</strong> for ${currentCase.patient_id}, CentralStenosisAgent assigned <strong>Schizas ${l45c.schizas}</strong> (${l45c.rsna}), subarticular recess is <strong>${l45c.sub}</strong>, and ForaminalStenosisAgent assigned <strong>Lee Grade ${l45f.left.g} (Left) / Grade ${l45f.right.g} (Right)</strong>.`;
+      }
+      if (ql.includes("urgent") || ql.includes("red flag") || ql.includes("cauda") || ql.includes("surgery")) {
+        return `Urgency is <strong>${res.urgency}</strong>. Detected red flags: <strong>${currentCase.red_flags.join(", ") || "None"}</strong>. Recommendation: ${res.rec}`;
+      }
+      if (ql.includes("rag") || ql.includes("guideline") || ql.includes("recommend")) {
+        return `Top RAG match for your question is <strong>${topDoc.doc_id}</strong> (${topDoc.title}, cosine ${topDoc.score}): "${topDoc.excerpt}"`;
+      }
+      return `<strong>${currentCase.patient_id}</strong> has <strong>${res.overall}</strong> lumbar spinal stenosis (Urgency: <strong>${res.urgency}</strong>, Involved levels: ${res.involved.join(", ") || "None"}). ${res.rec} <em>(RAG reference: ${topDoc.doc_id})</em>`;
+    }
+
+    document.getElementById("chat-form").addEventListener("submit", e => {
+      e.preventDefault();
+      const inp = document.getElementById("chat-input");
+      const q = inp.value.trim();
+      if (!q) return;
+      appendChat("user", q);
+      inp.value = "";
+      appendChat("bot", answerChat(q));
+    });
+
+    document.querySelectorAll(".chat-chip").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const q = btn.textContent.trim();
+        appendChat("user", q);
+        appendChat("bot", answerChat(q));
+      });
+    });
+
+    window.addEventListener("DOMContentLoaded", () => {
+      if (window.lucide) lucide.createIcons();
+      syncInputsFromCase();
+      renderAll();
+      appendChat("bot", "Hello! I am your RAG-grounded Spinal Stenosis Clinical Assistant. Ask me about the active patient's Schizas/Lee grades, urgency, or treatment guidelines.");
+    });
+  </script>
+</body>
+</html>

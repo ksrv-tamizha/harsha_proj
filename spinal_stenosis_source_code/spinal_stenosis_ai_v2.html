@@ -978,6 +978,7 @@
     }
 
     function runBrowserSegmentation(img, algo) {
+      const DISC_LEVELS = ["L1/L2", "L2/L3", "L3/L4", "L4/L5", "L5/S1"];
       const t0 = performance.now();
       const W = img.width, H = img.height;
       const off = document.createElement("canvas");
@@ -1163,6 +1164,7 @@
 
     document.getElementById("btn-scan-xray").addEventListener("click", () => {
       if (!loadedXrayImg) return;
+      try {
       const algo = document.getElementById("seg-algo-select").value;
       const seg = runBrowserSegmentation(loadedXrayImg, algo);
 
@@ -1223,6 +1225,10 @@
         <div>Mean AP Diameter: <b>${(seg.morph.reduce((a, b) => a + b.ap, 0) / 5).toFixed(2)} mm</b> — Dashboard &amp; 6-Agent Trace updated!</div>
       `;
       document.getElementById("scan-status").textContent = `Segmented (${seg.algo}) in ${seg.runtimeMs} ms — Dashboard updated!`;
+      } catch (err) {
+        document.getElementById("scan-status").textContent = `Scan error: ${err.message}`;
+        console.error(err);
+      }
     });
 
     // --- 3. AI Clinical Chatbot ---
